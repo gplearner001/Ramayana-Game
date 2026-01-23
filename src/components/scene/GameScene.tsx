@@ -11,6 +11,7 @@ interface GameSceneProps {
   onVictory: () => void;
   onDefeat: () => void;
   onHealthChange?: (health: number) => void;
+  onTargetLockChange?: (isLocked: boolean) => void;
   playerRef?: React.Ref<PlayerHandle>;
 }
 
@@ -20,15 +21,18 @@ interface ArrowData {
   direction: Vector3;
 }
 
-export function GameScene({ onVictory, onDefeat, onHealthChange, playerRef: externalPlayerRef }: GameSceneProps) {
+export function GameScene({ onVictory, onDefeat, onHealthChange, onTargetLockChange, playerRef: externalPlayerRef }: GameSceneProps) {
   const { score, setScore } = useGame();
   const internalPlayerRef = useRef<PlayerHandle>(null);
   const playerRef = externalPlayerRef || internalPlayerRef;
   const tadakaRef = useRef<TadakaHandle>(null);
   const [playerPosition, setPlayerPosition] = useState(new Vector3(0, 1, 0));
   const [tadakaPosition, setTadakaPosition] = useState(new Vector3(15, 1.5, 15));
+  const [isTadakaAlive, setIsTadakaAlive] = useState(true);
+  const [isTargetLocked, setIsTargetLocked] = useState(false);
   const [arrows, setArrows] = useState<ArrowData[]>([]);
   const nextArrowId = useRef(0);
+  const TADAKA_ID = 'tadaka-boss';
 
   const handlePlayerPositionChange = (pos: [number, number, number]) => {
     setPlayerPosition(new Vector3(pos[0], pos[1], pos[2]));
@@ -45,7 +49,15 @@ export function GameScene({ onVictory, onDefeat, onHealthChange, playerRef: exte
   };
 
   const handleTadakaDeath = () => {
+    setIsTadakaAlive(false);
     onVictory();
+  };
+
+  const handleTargetLockChange = (isLocked: boolean) => {
+    setIsTargetLocked(isLocked);
+    if (onTargetLockChange) {
+      onTargetLockChange(isLocked);
+    }
   };
 
   const handleShootArrow = (position: Vector3, direction: Vector3) => {
@@ -99,7 +111,10 @@ export function GameScene({ onVictory, onDefeat, onHealthChange, playerRef: exte
         onHealthChange={onHealthChange}
         onPositionChange={handlePlayerPositionChange}
         onShootArrow={handleShootArrow}
+        onTargetLockChange={handleTargetLockChange}
         enemyPosition={tadakaPosition}
+        enemyId={TADAKA_ID}
+        isEnemyAlive={isTadakaAlive}
       />
 
       <Tadaka
@@ -108,6 +123,7 @@ export function GameScene({ onVictory, onDefeat, onHealthChange, playerRef: exte
         onPlayerDamage={handlePlayerDamage}
         onDeath={handleTadakaDeath}
         onPositionChange={handleTadakaPositionChange}
+        isTargetLocked={isTargetLocked}
       />
 
       {arrows.map((arrow) => (

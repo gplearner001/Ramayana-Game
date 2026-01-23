@@ -7,6 +7,7 @@ interface TadakaProps {
   onPlayerDamage: (amount: number) => void;
   onDeath?: () => void;
   onPositionChange?: (position: [number, number, number]) => void;
+  isTargetLocked?: boolean;
 }
 
 export interface TadakaHandle {
@@ -19,7 +20,7 @@ export interface TadakaHandle {
 type AIState = 'idle' | 'chase' | 'attack';
 
 export const Tadaka = forwardRef<TadakaHandle, TadakaProps>(
-  ({ playerPosition, onPlayerDamage, onDeath, onPositionChange }, ref) => {
+  ({ playerPosition, onPlayerDamage, onDeath, onPositionChange, isTargetLocked = false }, ref) => {
     const meshRef = useRef<THREE.Mesh>(null);
 
     const [position, setPosition] = useState(new Vector3(15, 1.5, 15));
@@ -130,6 +131,19 @@ export const Tadaka = forwardRef<TadakaHandle, TadakaProps>(
             emissiveIntensity={0.8}
           />
         </mesh>
+
+        {isTargetLocked && (
+          <mesh position={[position.x, position.y, position.z]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[2, 0.1, 16, 32]} />
+            <meshStandardMaterial
+              color="#ffff00"
+              emissive="#ffff00"
+              emissiveIntensity={0.8}
+              transparent
+              opacity={0.7}
+            />
+          </mesh>
+        )}
 
         {aiState !== 'idle' && (
           <pointLight

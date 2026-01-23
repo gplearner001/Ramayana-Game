@@ -5,11 +5,13 @@ import { PerspectiveCamera } from '@react-three/drei';
 import { GameUI } from '../ui/GameUI';
 import { GameScene } from '../scene/GameScene';
 import { MobileControls } from '../ui/MobileControls';
+import { Crosshair } from '../ui/Crosshair';
 import { PlayerHandle } from '../player/Player';
 
 export function Gameplay() {
   const { setPhase, score } = useGame();
   const [playerHealth, setPlayerHealth] = useState(100);
+  const [isTargetLocked, setIsTargetLocked] = useState(false);
   const playerRef = useRef<PlayerHandle>(null);
 
   const handleVictory = () => {
@@ -25,6 +27,10 @@ export function Gameplay() {
     if (health <= 0) {
       handleDefeat();
     }
+  };
+
+  const handleTargetLockChange = (isLocked: boolean) => {
+    setIsTargetLocked(isLocked);
   };
 
   const handleMobileMovement = (x: number, z: number) => {
@@ -48,11 +54,13 @@ export function Gameplay() {
           onVictory={handleVictory}
           onDefeat={handleDefeat}
           onHealthChange={handleHealthChange}
+          onTargetLockChange={handleTargetLockChange}
           playerRef={playerRef}
         />
       </Canvas>
 
-      <GameUI score={score} health={playerHealth} />
+      <GameUI score={score} health={playerHealth} isTargetLocked={isTargetLocked} />
+      <Crosshair />
       <MobileControls onMovement={handleMobileMovement} onShoot={handleMobileShoot} />
     </div>
   );

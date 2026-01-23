@@ -8,12 +8,17 @@ interface PlayerProps {
   onHealthChange?: (health: number) => void;
   onShootArrow?: (position: Vector3, direction: Vector3) => void;
   enemyPosition?: Vector3;
+  enemyId?: string;
+  isEnemyAlive?: boolean;
+  onTargetLockChange?: (isLocked: boolean) => void;
 }
 
 export interface PlayerHandle {
   damage: (amount: number) => void;
   getHealth: () => number;
   getPosition: () => Vector3;
+  isTargetLocked: () => boolean;
+  getLockedTarget: () => string | null;
 }
 
 export interface MobileInputHandle {
@@ -21,13 +26,14 @@ export interface MobileInputHandle {
   triggerMobileShoot: () => void;
 }
 
-export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange, onHealthChange, onShootArrow, enemyPosition }, ref) => {
+export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange, onHealthChange, onShootArrow, enemyPosition, enemyId, isEnemyAlive = true, onTargetLockChange }, ref) => {
   const { camera } = useThree();
   const playerRef = useRef<THREE.Mesh>(null);
 
   const [position, setPosition] = useState(new Vector3(0, 1, 0));
   const [velocity, setVelocity] = useState(new Vector3(0, 0, 0));
   const [health, setHealth] = useState(100);
+  const [targetLocked, setTargetLocked] = useState(false);
 
   const keysPressed = useRef<Set<string>>(new Set());
   const mouseMovement = useRef({ x: 0, y: 0 });
@@ -37,6 +43,9 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange,
   const lastShootTime = useRef(0);
   const isPointerLocked = useRef(false);
   const potentialTarget = useRef<Vector3 | null>(null);
+  const lockedTarget = useRef<string | null>(null);
+  const playerMeshRotation = useRef(0);
+  const currentPositionRef = useRef(new Vector3(0, 1, 0));
 
   useImperativeHandle(ref, () => ({
     damage: (amount: number) => {
@@ -50,7 +59,9 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange,
       });
     },
     getHealth: () => health,
-    getPosition: () => position.clone(),
+    getPosition: () => currentPositionRef.current.clone(),
+    isTargetLocked: () => targetLocked,
+    getLockedTarget: () => lockedTarget.current,
     setMobileMovement: (x: number, z: number) => {
       mobileMovement.current = { x, z };
     },
@@ -70,8 +81,49 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange,
   }, [health, onHealthChange]);
 
   useEffect(() => {
+    rotation.current = 0;
+    verticalAngle.current = 0;
+    lastShootTime.current = 0;
+    playerMeshRotation.current = 0;
+    currentPositionRef.current.set(0, 1, 0);
+    keysPressed.current.clear();
+    mouseMovement.current = { x: 0, y: 0 };
+    mobileMovement.current = { x: 0, z: 0 };
+  }, []);
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      keysPressed.current.add(e.key.toLowerCase());
+      const key = e.key.toLowerCase();
+
+      if (key === 'l' && !keysPressed.current.has('l')) {
+        setTargetLocked(prev => {
+          if (prev) {
+            // Unlock current target
+            lockedTarget.current = null;
+            if (onTargetLockChange) {
+              onTargetLockChange(false);
+            }
+            return false;
+          } else {
+            // Try to lock onto enemy
+            if (enemyPosition && enemyId && isEnemyAlive) {
+              const distance = position.distanceTo(enemyPosition);
+              const detectionRange = 30;
+
+              if (distance <= detectionRange) {
+                lockedTarget.current = enemyId;
+                if (onTargetLockChange) {
+                  onTargetLockChange(true);
+                }
+                return true;
+              }
+            }
+            return false;
+          }
+        });
+      }
+
+      keysPressed.current.add(key);
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -119,13 +171,26 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange,
   const shootArrow = () => {
     playArrowShootSound();
 
-    const shootDirection = new Vector3();
-    camera.getWorldDirection(shootDirection);
-    shootDirection.normalize();
-
-    const shootPosition = position.clone();
+    let shootDirection = new Vector3();
+    const shootPosition = currentPositionRef.current.clone();
     shootPosition.y += 1.5;
-    shootPosition.add(shootDirection.clone().multiplyScalar(1));
+
+    if (targetLocked && enemyPosition && lockedTarget.current === enemyId) {
+      // Shoot directly at the locked target
+      shootDirection.subVectors(enemyPosition, shootPosition);
+    } else {
+      // Calculate direction from player to camera's look-at point
+      const cameraLookAt = new Vector3();
+      camera.getWorldDirection(cameraLookAt);
+
+      // Get a point far ahead in the camera's forward direction
+      const targetPoint = camera.position.clone().add(cameraLookAt.clone().multiplyScalar(100));
+
+      // Direction from player to that point
+      shootDirection.subVectors(targetPoint, shootPosition);
+    }
+
+    shootDirection.normalize();
 
     if (onShootArrow) {
       onShootArrow(shootPosition, shootDirection);
@@ -196,6 +261,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange,
 
     setPosition(newPosition);
     setVelocity(velocity);
+    currentPositionRef.current.copy(newPosition);
 
     if (onPositionChange) {
       onPositionChange([newPosition.x, newPosition.y, newPosition.z]);
@@ -203,6 +269,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange,
 
     const cameraDistance = 8;
     const cameraHeight = 4;
+
     const cameraOffset = new Vector3(
       Math.sin(rotation.current) * cameraDistance,
       cameraHeight,
@@ -211,36 +278,103 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange,
 
     camera.position.copy(newPosition.clone().add(cameraOffset));
 
+    // Calculate where camera should look at based on mouse rotation and vertical angle
+    const lookAtDistance = 10;
     const lookAtPosition = newPosition.clone();
     lookAtPosition.y += 1.5;
-    camera.lookAt(lookAtPosition);
 
-    // Enemy target detection
-    if (enemyPosition) {
+    // Look at enemy when locked, otherwise look in the direction of mouse rotation
+    if (targetLocked && enemyPosition && lockedTarget.current === enemyId) {
+      camera.lookAt(enemyPosition);
+    } else {
+      // Calculate look-at point based on rotation and vertical angle
+      const lookAtOffset = new Vector3(
+        -Math.sin(rotation.current) * lookAtDistance * Math.cos(verticalAngle.current),
+        Math.sin(verticalAngle.current) * lookAtDistance,
+        -Math.cos(rotation.current) * lookAtDistance * Math.cos(verticalAngle.current)
+      );
+      lookAtPosition.add(lookAtOffset);
+      camera.lookAt(lookAtPosition);
+    }
+
+    // Enemy target detection and locking
+    if (enemyPosition && enemyId && isEnemyAlive) {
       const distance = position.distanceTo(enemyPosition);
       const detectionRange = 30;
 
-      if (distance <= detectionRange) {
-        const forward = new Vector3();
-        camera.getWorldDirection(forward);
-        forward.normalize();
-
-        const toEnemy = enemyPosition.clone().sub(position);
-        toEnemy.normalize();
-
-        const dotProduct = forward.dot(toEnemy);
-        const facingThreshold = 0.5;
-
-        if (dotProduct >= facingThreshold) {
+      if (targetLocked && lockedTarget.current === enemyId) {
+        // Auto-unlock if enemy goes out of range
+        if (distance > detectionRange) {
+          lockedTarget.current = null;
+          potentialTarget.current = null;
+          setTargetLocked(false);
+          if (onTargetLockChange) {
+            onTargetLockChange(false);
+          }
+        } else {
           potentialTarget.current = enemyPosition.clone();
+        }
+      } else {
+        if (distance <= detectionRange) {
+          const forward = new Vector3();
+          camera.getWorldDirection(forward);
+          forward.normalize();
+
+          const toEnemy = enemyPosition.clone().sub(position);
+          toEnemy.normalize();
+
+          const dotProduct = forward.dot(toEnemy);
+          const facingThreshold = 0.5;
+
+          if (dotProduct >= facingThreshold) {
+            potentialTarget.current = enemyPosition.clone();
+          } else {
+            potentialTarget.current = null;
+          }
         } else {
           potentialTarget.current = null;
         }
-      } else {
-        potentialTarget.current = null;
       }
     } else {
+      // Auto-unlock if enemy dies or no longer exists
       potentialTarget.current = null;
+      if (targetLocked) {
+        lockedTarget.current = null;
+        setTargetLocked(false);
+        if (onTargetLockChange) {
+          onTargetLockChange(false);
+        }
+      }
+    }
+
+    // Update player mesh rotation
+    if (targetLocked && enemyPosition && lockedTarget.current === enemyId) {
+      // Rotate player mesh toward locked target
+      const toEnemy = new Vector3(
+        enemyPosition.x - newPosition.x,
+        0,
+        enemyPosition.z - newPosition.z
+      );
+
+      // Calculate target rotation angle (Y-axis only)
+      const targetRotation = Math.atan2(toEnemy.x, toEnemy.z);
+
+      // Smooth interpolation toward target rotation
+      const rotationSpeed = 5;
+      const angleDiff = targetRotation - playerMeshRotation.current;
+
+      // Normalize angle difference to [-PI, PI]
+      const normalizedDiff = Math.atan2(Math.sin(angleDiff), Math.cos(angleDiff));
+
+      playerMeshRotation.current += normalizedDiff * rotationSpeed * delta;
+    } else {
+      // When not locked, player mesh should face camera direction
+      playerMeshRotation.current = rotation.current;
+    }
+
+    // Apply rotation to player mesh
+    if (playerRef.current) {
+      playerRef.current.rotation.y = playerMeshRotation.current;
     }
   });
 
