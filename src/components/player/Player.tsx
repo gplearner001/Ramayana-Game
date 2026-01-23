@@ -179,15 +179,19 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange,
       // Shoot directly at the locked target
       shootDirection.subVectors(enemyPosition, shootPosition);
     } else {
-      // Calculate direction from player to camera's look-at point
-      const cameraLookAt = new Vector3();
-      camera.getWorldDirection(cameraLookAt);
+      // Calculate direction from camera position toward where camera is looking
+      const lookAtDistance = 100;
+      const lookAtOffset = new Vector3(
+        -Math.sin(rotation.current) * lookAtDistance * Math.cos(verticalAngle.current),
+        Math.sin(verticalAngle.current) * lookAtDistance,
+        -Math.cos(rotation.current) * lookAtDistance * Math.cos(verticalAngle.current)
+      );
 
-      // Get a point far ahead in the camera's forward direction
-      const targetPoint = camera.position.clone().add(cameraLookAt.clone().multiplyScalar(100));
+      const cameraLookAtPoint = currentPositionRef.current.clone();
+      cameraLookAtPoint.y += 1.5;
+      cameraLookAtPoint.add(lookAtOffset);
 
-      // Direction from player to that point
-      shootDirection.subVectors(targetPoint, shootPosition);
+      shootDirection.subVectors(cameraLookAtPoint, camera.position);
     }
 
     shootDirection.normalize();
