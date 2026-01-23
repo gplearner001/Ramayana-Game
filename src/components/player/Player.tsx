@@ -2,6 +2,7 @@ import { useRef, useState, useEffect, forwardRef, useImperativeHandle } from 're
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import { playArrowShootSound, playPlayerDamageSound } from '../../utils/soundEffects';
+import { PlayerModel } from './PlayerModel';
 
 interface PlayerProps {
   onPositionChange?: (position: [number, number, number]) => void;
@@ -375,18 +376,12 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(({ onPositionChange,
       // When not locked, player mesh should face camera direction
       playerMeshRotation.current = rotation.current;
     }
-
-    // Apply rotation to player mesh
-    if (playerRef.current) {
-      playerRef.current.rotation.y = playerMeshRotation.current;
-    }
   });
 
   return (
-    <mesh ref={playerRef} position={[position.x, position.y, position.z]} castShadow>
-      <boxGeometry args={[0.8, 2, 0.8]} />
-      <meshStandardMaterial color="#4a90e2" metalness={0.3} roughness={0.7} />
-    </mesh>
+    <group position={[position.x, position.y, position.z]} rotation={[0, playerMeshRotation.current, 0]}>
+      <PlayerModel modelRef={playerRef} />
+    </group>
   );
 });
 

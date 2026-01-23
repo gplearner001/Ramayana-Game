@@ -1,0 +1,29 @@
+=====================================
+HOW TO ADD RAMA'S 3D MODEL
+=====================================
+
+STEP 1: Get your 3D model file
+- Format must be: .glb (GLTF Binary format)
+- Recommended size: 1-2 units tall (human scale)
+
+STEP 2: Name the file
+- Rename your model file to: rama-3d-model-1.glb
+
+STEP 3: Place the file here
+- Copy rama-3d-model-1.glb into this public folder
+- Full path: /public/rama-3d-model-1.glb
+
+STEP 4: Restart the app
+- The game will automatically detect and load your model
+- If the model isn't found, it will use a blue box as fallback
+
+=====================================
+TIPS
+=====================================
+
+- The model should be facing forward (positive Z direction)
+- Center the model at its origin point
+- Embed textures in the .glb file for best results
+- Test with free models from: Sketchfab, Poly Pizza, or Quaternius
+
+=====================================
