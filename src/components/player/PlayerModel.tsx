@@ -20,7 +20,9 @@ function ModelLoader({ modelRef }: { modelRef?: React.RefObject<Mesh | Group> })
         }
       });
 
-      model.scale.set(1, 1, 1);
+      model.scale.set(3, 3, 3);
+      model.position.y = -1.0;
+      model.rotation.y = Math.PI/2;
 
       return <primitive object={model} ref={modelRef} />;
     }
