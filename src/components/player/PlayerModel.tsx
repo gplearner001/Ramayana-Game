@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import { useGLTF } from '@react-three/drei';
+import { useGLTF, useAnimations } from '@react-three/drei';
 import { Group, Mesh } from 'three';
 
 interface PlayerModelProps {
@@ -7,31 +7,40 @@ interface PlayerModelProps {
 }
 
 function ModelLoader({ modelRef }: { modelRef?: React.RefObject<Mesh | Group> }) {
-  try {
-    const gltf = useGLTF('/rama-3d-model-1.glb');
+  const group = useRef<Group>(null);
+  const gltf = useGLTF('/rama-3d-model-v2-idle-animation.glb');
+  const { actions } = useAnimations(gltf.animations, group);
 
-    if (gltf && gltf.scene) {
-      const model = gltf.scene.clone();
-
-      model.traverse((child) => {
-        if ((child as Mesh).isMesh) {
-          child.castShadow = true;
-          child.receiveShadow = true;
-        }
-      });
-
-      model.scale.set(3, 3, 3);
-      model.position.y = -1.0;
-      model.rotation.y = Math.PI/2;
-
-      return <primitive object={model} ref={modelRef} />;
+  useEffect(() => {
+    if (actions) {
+      const idle = actions['Idle'] || Object.values(actions)[0];
+      idle?.reset().fadeIn(0.3).play();
     }
-  } catch (error) {
-    return null;
-  }
 
-  return null;
+    return () => {
+      Object.values(actions || {}).forEach(action => action.stop());
+    };
+  }, [actions]);
+
+  gltf.scene.traverse((child) => {
+    if ((child as Mesh).isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+
+  return (
+    <group
+      ref={group}
+      scale={1}
+      position={[0, 2, 3]}
+      rotation={[0, Math.PI, 0]}
+    >
+      <primitive object={gltf.scene} />
+    </group>
+  );
 }
+
 
 export function PlayerModel({ modelRef }: PlayerModelProps) {
   const [modelExists, setModelExists] = useState(true);
